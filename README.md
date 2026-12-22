@@ -1,78 +1,89 @@
-# Relay
+# Relay — public shared files
 
-A responsive, account-free file-sharing web app for moving PDFs, images, videos, documents, and other files between a phone and a computer. Both devices open the same private transfer link and can upload or download. Files and filenames are encrypted in the browser with native Web Crypto AES-256-GCM before upload.
+**Live website:** https://relay-private-sharing.onrender.com
 
-## Run on your computer
+Open the same website on your phone and computer. Upload a PDF, photo, video, or other file on either device and it appears automatically in the shared list on the other. No private transfer links, pairing codes, or sign-in are required.
 
-Install Node.js 22 or later, then run from this folder:
+**Every visitor can see and download every public upload.** This mode was selected explicitly by the owner. Do not upload confidential files. Public uploads are transmitted over HTTPS and stored temporarily as ordinary file contents; they are not end-to-end encrypted.
+
+## How to use it
+
+1. Open the website on both devices.
+2. Choose or drop files on either device.
+3. The other device updates automatically within about three seconds while its page is visible. A background tab refreshes when you return to it.
+4. Press the download button to save a file.
+
+The browser that uploaded a file can remove it using the trash button. A random deletion receipt is saved in that browser's local storage; the server stores only its hash. Other visitors cannot delete that file without its receipt. Clearing browser storage loses the ability to remove the upload early. Files already downloaded cannot be recalled.
+
+## Limits and retention
+
+- 100 MiB per file (shown as “100 MB” in the interface).
+- 20 files and 500 MiB total in the public shared space.
+- Each file expires 24 hours after its upload finishes. Expired files immediately disappear from listings and cannot be downloaded; a 15-second cleanup sweep removes them from temporary storage.
+- A server restart, redeployment, or hosting sleep removes all shared files sooner. This is temporary transfer storage, not a backup service.
+- Uploads time out after two minutes and cannot be resumed. Keep the page open until an upload finishes.
+- Public uploads are not scanned for malware. Downloads are attachments; the app does not preview or execute uploaded content. Only open files you trust.
+
+## Local development
+
+Node.js 22 or later is required. There are no third-party runtime dependencies or build steps.
 
 ```powershell
 node server.mjs
 ```
 
-Open **http://localhost:3000**. No package installation, build step, or account is required.
+Open http://localhost:3000. The default server binds only to `127.0.0.1`. Localhost is a preview on one computer; use the HTTPS deployment for actual phone-to-PC transfers.
 
 ```powershell
 node --test
 ```
 
-If your environment disallows spawning child processes, use `node --test --test-isolation=none` on Node 24. An optional real-browser smoke test is available at `scripts/browser-check.cjs`; it requires Playwright and its Chromium browser separately, and a running Relay server. It checks transfers in both directions using separate desktop and mobile-sized browser contexts. This is browser emulation, not testing on physical phones. Docker/HTTPS deployment still needs to be validated on your chosen host.
+On Node 24 in environments that disallow child processes, use `node --test --test-isolation=none`. The 16 tests cover public sharing, private-room isolation, deletion ownership, metadata and size validation, expiry, quotas, host/origin validation, and Render configuration.
 
-The default server listens only on `127.0.0.1`. Localhost is a development preview: a localhost link on your phone refers to your phone, not your computer. For actual phone-to-PC transfers, use the HTTPS deployment below. Opening an ordinary HTTP LAN address is deliberately unsupported because browser encryption requires a secure context.
+`scripts/browser-check.cjs` is an optional Playwright smoke test for a running local server. It requires Playwright and Chromium separately and uses independent desktop and mobile-sized browser contexts. It verifies automatic updates in both directions without pressing Refresh or exchanging links, exact downloaded contents, uploader-only deletion, persistence of deletion receipts, and the mobile layout. Physical phones are not emulated beyond their viewport and input configuration.
 
-## Share files
+## Render deployment
 
-1. Choose the room lifetime: 15 minutes, 1 hour (default), or 24 hours.
-2. Drop files or choose **Create a private link**. Choosing files automatically creates a room.
-3. Use **Copy private link** or **Share**, then open the complete link on your other device. You can also paste it into **Join a transfer** on the same Relay website.
-4. Add files from either device. The list refreshes every five seconds while the tab is visible. Use the download button to decrypt and save a file.
-5. Remove individual files or choose **End transfer** to delete the room for both devices.
+`render.yaml` configures a free Node web service in Singapore:
 
-The room accepts up to **20 files**, **100 MiB per file**, and approximately **500 MiB of encrypted data**. The UI uses the familiar label “MB” for these binary limits. Upload and download encryption uses whole-file buffers; large files can require several times their size in browser memory. Use smaller files on low-memory phones. There is no upload resume; keep the tab open until the upload finishes.
+| Setting | Value |
+| --- | --- |
+| Build | `node --test` |
+| Start | `node server.mjs` |
+| Health check | `/healthz` |
+| Node | `24` |
+| Host | `0.0.0.0` |
 
-## Deploy for your phone and computer
+The app automatically reads Render's `PORT` and `RENDER_EXTERNAL_URL`. Render terminates HTTPS. For a custom domain, set `PUBLIC_ORIGIN` to that exact HTTPS origin. Keep the app single-instance because its shared index and deletion hashes live in memory.
 
-### Render
+The free service sleeps after 15 minutes without inbound traffic and may restart for maintenance. Its filesystem is ephemeral. See [Render's free-plan limits](https://render.com/docs/free). Public traffic can use hosting bandwidth and fill the shared storage; provider-level abuse controls and moderation are needed before offering this broadly as a production service.
 
-The included `render.yaml` defines one free Node web service in Singapore. Connect this repository in Render and create a Blueprint, or create a Node web service using build command `node --test`, start command `node server.mjs`, and health check `/healthz`. Set `NODE_VERSION=24` and `HOST=0.0.0.0`. The application automatically uses Render's `PORT` and `RENDER_EXTERNAL_URL`, including its managed HTTPS URL. No application secrets need to be added to Render. For a custom domain, set `PUBLIC_ORIGIN` to its exact HTTPS origin.
+## Docker deployment
 
-The free plan is for preview/personal testing. Render sleeps free web services after 15 minutes without inbound traffic and can restart them for platform maintenance. Relay's rooms and temporary files are lost on sleep, restart, or deployment, even if their chosen lifetime has not elapsed. Keep both transfer tabs open while sharing and save any files you want to keep. See [Render's free-plan limits](https://render.com/docs/free). Keep this single-instance: rooms are stored in memory and cannot be shared between replicas.
+Copy `.env.example` to `.env`, set a domain you control and a certificate contact email, point its DNS at your server, and run:
 
-### Docker on your own server
+```powershell
+docker compose up -d --build
+```
 
-Use a server with a domain you control, DNS pointing at that server, Docker Compose, and inbound ports 80 and 443. Both devices must be able to reach the domain. Caddy obtains and renews the HTTPS certificate.
-
-1. Copy `.env.example` to `.env` and replace the sample domain and certificate contact email.
-2. Run `docker compose up -d --build`.
-3. Open `https://YOUR_DOMAIN` on both devices.
-
-The Node service is only exposed inside the Docker network. Caddy is the public entry point. Temporary encrypted files are placed in a size-limited container tmpfs; the application runs as a non-root user with a read-only root filesystem and dropped Linux capabilities. Rooms are ephemeral and disappear on a server restart. The container has a memory limit; tmpfs data counts toward it, so provision the host accordingly. Public anonymous room creation still needs hosting-level bandwidth, connection, and abuse controls appropriate to your traffic.
-
-For a separately managed reverse proxy, configure `PUBLIC_ORIGIN=https://your-domain.example`, `PORT=3000`, and a suitable `HOST`. Keep port 3000 private. The proxy must preserve the public `Host` header. Never log `Authorization` headers. The server does not trust forwarded IP headers: clients behind one proxy share the in-process rate-limit budget. Adjust infrastructure limits before using this as a multi-user public service.
+Open ports 80 and 443. Caddy manages HTTPS; Node is exposed only inside the Docker network. The Node container runs as a non-root user, with a read-only root filesystem, dropped capabilities, and size-limited temporary storage. For another reverse proxy, preserve the public Host header and keep the Node port private. Docker deployment must be validated on your chosen host.
 
 ## Security boundaries
 
-- **No account does not mean no access control.** Room IDs are random; a separate 256-bit bearer token authorizes each room request. Only the token hash is retained in server memory. Anyone with the full link can read, upload, delete, or end that room. There are no read-only links or owner roles.
-- **Browser encryption:** a random 256-bit room key encrypts file contents and filename metadata using the platform's AES-GCM. Independent random 96-bit IVs and context-bound additional authenticated data are used for each encryption. The key is in the URL fragment, which browsers do not send to the server; requests send only the bearer token. The app immediately removes the fragment from the address bar and keeps the room credentials in tab-scoped session storage for reloads. Links may still be exposed by clipboard tools, browser synchronization, extensions, recipients, or the channel used to share them. Closing the tab is not a reliable revocation mechanism; use **End transfer**.
-- **Untrusted uploads remain inert.** Only ciphertext is stored outside the public web directory, using server-generated storage paths. Files are not previewed or executed. Downloads use `application/octet-stream`, an attachment disposition, sanitized filenames, and `nosniff`. Encrypted files cannot be scanned by the server for malware. Encryption does not make a malicious file safe to open.
-- **Expiry and deletion:** expired rooms immediately reject requests; a 15-second sweep removes their stored files. Completed uploads are removed when a room is ended. Normal shutdown removes the temporary directory. An abrupt crash during a non-container run may leave inaccessible ciphertext in the OS temporary directory; the app does not promise forensic secure erasure. Container tmpfs is recommended. Downloaded copies cannot be revoked.
-- **HTTP hardening:** restrictive Content Security Policy; no inline app scripts, third-party scripts, analytics, CDNs, or external fonts; no framing; no referrers; no caching; strict origin and host checks; API rate limiting; streamed upload byte limits; room, file-count, disk, timeout, and connection limits. Storage defaults to a global 2 GiB quota across at most 50 rooms.
-- **Limits of protection:** the server observes room IDs, encrypted byte sizes, transfer timing and connection addresses. The server serves the JavaScript and must be trusted: a compromised server or browser could alter it to expose keys. Compromised devices, unsafe downloads, leaked links, denial of service, and hosting misconfiguration are not prevented by browser encryption. This is a functional starting point, not an independently audited or “unhackable” product. No device hacking functionality is included.
+- Public files and filenames are intentionally accessible to everyone, including the server operator. The UI displays this before uploading. There is no claim of private or end-to-end encrypted sharing for this board.
+- Download responses use `application/octet-stream`, attachment disposition, sanitized filenames, and `nosniff`. Storage paths use generated identifiers outside the public asset directory. Filenames are rendered with `textContent` in the browser.
+- A 256-bit per-file deletion receipt is returned only in the successful upload response. Its hash stays on the server. Public listings and downloads do not expose receipts or hashes. There is no public endpoint to wipe the entire board.
+- The server enforces byte counts, metadata validation, duplicate-ID protection, upload quotas, rate limits, timeouts, connection limits, strict Host/Origin checks, no caching, a restrictive Content Security Policy, no framing, and no referrers. No analytics, external fonts, or third-party client scripts are loaded.
+- The original private-room API remains isolated for compatibility. Its authorization and encryption are unchanged; private files and keys are never exposed through `/api/shared`. The public interface does not import old private links or copy private files into the shared board.
+- The app does not trust forwarded IP headers. Clients behind the same proxy share its rate-limit budget, which is suitable for a small personal demo and needs adjustment at the infrastructure level for a larger public service.
+- Normal shutdown removes temporary storage. An abrupt non-container crash can leave files in the operating system's temporary directory. Deletion is not forensic secure erasure.
+- This app has not had an independent security audit. It does not protect against malicious downloads, compromised devices, all denial-of-service attacks, or hosting misconfiguration.
 
-The design follows the browser's [native Web Crypto API](https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/encrypt) and relevant [OWASP file-upload guidance](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html). Because this is an opaque encrypted relay supporting arbitrary file formats, it cannot inspect file signatures or malware; attachment-only downloads and trusting the sender remain essential.
+## Public API
 
-## Project layout
+- `GET /api/shared`: list the same public files for every visitor; no credentials required.
+- `PUT /api/shared/files/:id`: upload binary file contents using a random 32-character hexadecimal ID and a base64url JSON `X-File-Metadata` header containing `name`, `size`, and `type`. The response includes the private deletion receipt.
+- `GET /api/shared/files/:id`: download a public file as an attachment.
+- `DELETE /api/shared/files/:id`: remove a file only with its `X-Delete-Token` receipt.
 
-```text
-server.mjs          HTTP server, room authorization, temporary storage and expiry
-public/index.html   Responsive transfer interface and help dialogs
-public/styles.css   Desktop and mobile styling
-public/app.js       Room management, upload/download, progress and device syncing
-public/crypto.js    Native browser encryption and encrypted metadata envelopes
-test/relay.test.mjs  Functional and access-control integration tests
-Dockerfile          Minimal non-root Node container
-compose.yaml        HTTPS reverse proxy and isolated temporary storage
-Caddyfile           HTTPS proxy configuration
-```
-
-No third-party runtime dependencies. API room state is in memory; this deployment is single-instance and intentionally has no permanent file history or recovery after expiry.
+The frontend polls every three seconds, refreshes when brought to the foreground, and automatically reconnects after a restart. It stores only deletion receipts locally; no account or private transfer link is needed.

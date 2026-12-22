@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f7f8f2">
-  <meta name="description" content="A private space to move files between your devices. Browser-encrypted transfers, temporary rooms, no accounts.">
+  <meta name="description" content="Open Relay on your phone and computer. Upload on either device and files appear automatically in the public shared space. No accounts or transfer links.">
   <title>Relay — A little closer, across devices.</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/styles.css">
@@ -33,24 +33,24 @@
   </defs></svg>
   <aside class="sidebar">
     <a class="brand" href="/" aria-label="Relay home"><span class="brand-mark"><svg><use href="#i-arrow"/></svg></span>relay<span class="brand-dot">.</span></a>
-    <div class="workspace-label">YOUR WORKSPACE</div>
+    <div class="workspace-label">PUBLIC SHARED SPACE</div>
     <nav aria-label="Main navigation">
       <button class="nav-item active" id="nav-transfers" aria-current="page"><svg><use href="#i-grid"/></svg> File transfers <span class="nav-dot"></span></button>
       <button class="nav-item" data-dialog="how-dialog"><svg><use href="#i-help"/></svg> How it works <svg class="nav-chevron"><use href="#i-chevron"/></svg></button>
       <button class="nav-item" data-dialog="privacy-dialog"><svg><use href="#i-shield"/></svg> Privacy & security</button>
     </nav>
     <div class="sidebar-bottom">
-      <div class="privacy-note"><span class="privacy-icon"><svg><use href="#i-lock"/></svg></span><h3>Just between your devices.</h3><p>Encrypted files. Private links.<br>No account needed.</p><button class="text-link" data-dialog="privacy-dialog">Made for your privacy <span>↗</span></button></div>
-      <div class="sidebar-footer"><span class="tiny-dot"></span> A little less friction.<span>v1.0</span></div>
+      <div class="privacy-note"><span class="privacy-icon"><svg><use href="#i-arrow"/></svg></span><h3>One address. Every device.</h3><p>No accounts. No pairing.<br>All uploads are public.</p><button class="text-link" data-dialog="privacy-dialog">About public sharing <span>↗</span></button></div>
+      <div class="sidebar-footer"><span class="tiny-dot"></span> A little less friction.<span>v2.0</span></div>
     </div>
   </aside>
   <div class="main-shell">
-    <header class="topbar"><div class="breadcrumb">Workspace <span>/</span> <strong>File transfers</strong></div><div class="topbar-right"><span class="private-badge"><svg><use href="#i-lock"/></svg> Private by design</span><span class="avatar" title="No account needed">Y</span></div></header>
+    <header class="topbar"><div class="breadcrumb">Shared space <span>/</span> <strong>File transfers</strong></div><div class="topbar-right"><span class="private-badge"><svg><use href="#i-monitor"/></svg> Public sharing</span><span class="avatar" title="No account needed">Y</span></div></header>
     <main>
-      <section class="page-heading"><div><div class="eyebrow">SMALL HOPS. SIMPLE SHARING.</div><h1>Your files. A little closer.</h1><p>From phone to computer, and back. Leave the cables behind.</p></div><button class="button button-outline join-button" id="open-join"><svg><use href="#i-link"/></svg> Join a transfer</button></section>
-      <section class="hero-card" aria-label="Private file sharing">
-        <div class="hero-copy"><span class="hero-tag"><span></span> YOUR DEVICES, CONNECTED</span><h2>A small space for<br>your next big thing.</h2><p>Photos, PDFs, videos, and everything in between.<br>Send them safely to wherever you need them.</p><div class="hero-pills"><span><svg><use href="#i-shield"/></svg> Browser encrypted</span><span><svg><use href="#i-check"/></svg> No sign-in</span></div></div>
-        <svg class="hero-art" viewBox="0 0 470 260" role="img" aria-label="Files traveling privately from a phone to a computer">
+      <section class="page-heading"><div><div class="eyebrow">SMALL HOPS. SIMPLE SHARING.</div><h1>Your files. A little closer.</h1><p>Open this website on both devices. Upload here, download there.</p></div><span class="auto-badge"><span class="tiny-dot"></span> No links. No pairing.</span></section>
+      <section class="hero-card" aria-label="Public file sharing">
+        <div class="hero-copy"><span class="hero-tag"><span></span> EVERY DEVICE, SAME SPACE</span><h2>Upload once.<br>Pick it up anywhere.</h2><p>Photos, PDFs, videos, and everything in between.<br>New files appear automatically on every device.</p><div class="hero-pills"><span><svg><use href="#i-arrow"/></svg> Automatic updates</span><span><svg><use href="#i-check"/></svg> No sign-in</span></div></div>
+        <svg class="hero-art" viewBox="0 0 470 260" role="img" aria-label="Files traveling from a phone to a computer">
           <ellipse cx="248" cy="226" rx="168" ry="15" fill="#e3e8d8"/>
           <path d="M108 110C162 9 285 17 361 93" fill="none" stroke="#b7c5a7" stroke-width="2" stroke-dasharray="5 7"/>
           <circle cx="234" cy="41" r="20" fill="#234f40"/><path d="M226 41h16m-5-5 5 5-5 5" fill="none" stroke="#eff5b2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -61,38 +61,35 @@
           <path d="M423 156h10m-5-5v10M62 120h10m-5-5v10" stroke="#b2be98" stroke-width="2"/><circle cx="171" cy="44" r="3" fill="#d1b862"/>
         </svg>
       </section>
+      <div class="notice public-notice" role="note"><strong>This is a public shared space.</strong> Every visitor can see and download every file. Only upload files you are comfortable sharing publicly.</div>
       <div id="context-notice" class="notice" hidden></div>
       <div class="transfer-grid">
         <section class="card upload-card"><div class="card-heading"><h2><span class="step-number">01</span> Add your files</h2><span class="muted small">100 MB per file</span></div>
           <label class="dropzone" id="dropzone" tabindex="0" role="button" for="file-input" aria-label="Choose files to share">
             <span class="upload-symbol"><svg><use href="#i-upload"/></svg><span>+</span></span><strong>Good things are worth sharing.</strong><span>Drop your files here, or <span class="browse-text">browse files</span></span><span class="file-types">PDFs, images, videos, ZIPs & more</span>
           </label><input id="file-input" type="file" multiple hidden>
-          <div id="upload-progress" class="upload-progress" hidden><div><span id="progress-text">Encrypting…</span><button id="cancel-upload" class="text-link">Cancel</button></div><progress id="progress-bar" max="100" value="0"></progress></div>
-          <div class="upload-footnote"><svg><use href="#i-lock"/></svg> Encrypted on this device before it leaves.</div>
+          <div id="upload-progress" class="upload-progress" hidden><div><span id="progress-text">Uploading…</span><button id="cancel-upload" class="text-link">Cancel</button></div><progress id="progress-bar" max="100" value="0"></progress></div>
+          <div class="upload-footnote"><svg><use href="#i-clock"/></svg> Public uploads. Available for up to 24 hours.</div>
         </section>
-        <section class="card connect-card"><div class="card-heading"><h2><span class="step-number">02</span> Make the connection</h2><svg class="subtle-icon"><use href="#i-link"/></svg></div>
-          <p class="connect-description">One private link. Open it on your other device to send files in either direction.</p>
-          <label class="field-label" for="expiry">KEEP THIS ROOM OPEN FOR</label><div class="select-wrap"><svg><use href="#i-clock"/></svg><select id="expiry"><option value="15">15 minutes</option><option value="60" selected>1 hour</option><option value="1440">24 hours</option></select></div>
-          <button id="create-room" class="button button-primary full-width"><svg><use href="#i-plus"/></svg> Create a private link <span>↗</span></button>
-          <div id="room-controls" hidden><div class="connected-status"><span class="tiny-dot"></span> Room ready <span id="expires-label"></span></div><div class="room-actions"><button class="button button-primary" id="copy-link"><svg><use href="#i-link"/></svg> Copy private link</button><button id="share-link" class="button button-outline" title="Show sharing options">Share</button></div></div>
-          <p class="link-note"><svg><use href="#i-shield"/></svg> Only people with your link can access this room.</p>
+        <section class="card connect-card"><div class="card-heading"><h2><span class="step-number">02</span> Pick it up anywhere</h2><svg class="subtle-icon"><use href="#i-monitor"/></svg></div>
+          <p class="connect-description">Open this same website on your phone and computer. Upload on either device, then download from the shared list below.</p>
+          <div class="connection-panel"><span class="tiny-dot"></span><strong id="connection-status" role="status">Connecting to the shared space…</strong><span>Updates automatically every 3 seconds.</span></div>
+          <div class="board-facts"><span><svg><use href="#i-clock"/></svg> Up to 24 hours</span><span><svg><use href="#i-file"/></svg> 20 files maximum</span></div>
+          <p class="link-note">No private link, PIN, or sign-in required.</p>
         </section>
       </div>
-      <section class="card files-card" aria-label="Files in your transfer room"><div class="files-heading"><div><h2>Your transfer space <span id="file-count" class="count-badge">0</span></h2><p>Everything you share, in one temporary home.</p></div><span id="sync-status" class="sync-status"><span class="tiny-dot"></span> Ready when you are</span></div>
+      <section class="card files-card" aria-label="Public shared files"><div class="files-heading"><div><h2>Shared files <span id="file-count" class="count-badge">0</span></h2><p>The same files on every device. Visible to everyone.</p></div><span id="sync-status" class="sync-status"><span class="tiny-dot"></span> Connecting…</span></div>
         <div class="file-toolbar"><div class="filter-tabs" role="group" aria-label="Filter files"><button class="filter-tab selected" data-filter="all" aria-pressed="true">All files</button><button class="filter-tab" data-filter="document" aria-pressed="false">Documents</button><button class="filter-tab" data-filter="image" aria-pressed="false">Images</button><button class="filter-tab" data-filter="video" aria-pressed="false">Videos</button></div><button id="refresh" class="text-link" title="Refresh files">Refresh ↻</button></div>
-        <div id="empty-state" class="empty-state"><span class="empty-icon"><svg><use href="#i-file"/></svg></span><h3>A fresh start for your files.</h3><p>Add a file above. It’ll be waiting here on both devices.</p></div>
+        <div id="empty-state" class="empty-state"><span class="empty-icon"><svg><use href="#i-file"/></svg></span><h3>A fresh start for your files.</h3><p>Upload on either device. It will appear here automatically.</p></div>
         <div id="files-list" class="files-list" aria-live="polite"></div>
-        <div class="files-footer"><span><svg><use href="#i-clock"/></svg> Files disappear when your room expires.</span><button id="end-room" class="text-link danger-text" hidden>End transfer</button></div>
+        <div class="files-footer"><span><svg><use href="#i-clock"/></svg> Files expire after 24 hours or a server restart.</span><span id="storage-used">0 B / 500 MB</span></div>
       </section>
-      <footer class="page-footer"><span><svg><use href="#i-shield"/></svg> Your files take the short way. Your privacy goes the distance.</span><button class="text-link" data-dialog="how-dialog">A little help? <span>↗</span></button></footer>
+      <footer class="page-footer"><span><svg><use href="#i-arrow"/></svg> One website. Every device. All files public.</span><button class="text-link" data-dialog="how-dialog">A little help? <span>↗</span></button></footer>
     </main>
   </div>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-  <dialog id="join-dialog"><button class="dialog-close icon-button" data-close aria-label="Close"><svg><use href="#i-close"/></svg></button><span class="dialog-emblem"><svg><use href="#i-link"/></svg></span><h2>Pick up where you left off.</h2><p>Paste the private link from your other device. Both devices can add and download files.</p><form id="join-form"><label class="field-label" for="join-link">YOUR PRIVATE TRANSFER LINK</label><input id="join-link" type="text" autocomplete="off" spellcheck="false" placeholder="Paste your Relay link here" required><p id="join-error" class="form-error" role="alert"></p><button class="button button-primary full-width" type="submit">Join transfer <span>↗</span></button></form><p class="dialog-footnote">A link is a key. Only share it with people you trust.</p></dialog>
-  <dialog id="how-dialog"><button class="dialog-close icon-button" data-close aria-label="Close"><svg><use href="#i-close"/></svg></button><span class="dialog-emblem"><svg><use href="#i-arrow"/></svg></span><h2>From here to there.</h2><p>A few small steps. No account to set up.</p><ol class="how-steps"><li><strong>Add something.</strong><span>Choose files on your phone or computer. Relay creates a private room and encrypts each upload in your browser.</span></li><li><strong>Pass the link.</strong><span>Copy the private link and open it on your other device, or use “Join a transfer.” Use an HTTPS address accessible to both devices.</span></li><li><strong>Make yourself at home.</strong><span>Download files or add more from either device. End the room whenever you’re done.</span></li></ol><div class="dialog-callout">Up to 100 MB per file, 20 files and approximately 500 MB per room. Keep the page open until uploads finish.</div></dialog>
-  <dialog id="privacy-dialog"><button class="dialog-close icon-button" data-close aria-label="Close"><svg><use href="#i-close"/></svg></button><span class="dialog-emblem"><svg><use href="#i-shield"/></svg></span><h2>Privacy, with clear boundaries.</h2><p>Relay uses your browser’s AES-256-GCM encryption. File contents and filenames are encrypted before upload. The decryption key stays in your private link and browser tab.</p><ul class="privacy-list"><li><strong>Your link grants access.</strong> Anyone with it can read, add, remove files, or close the room. Keep it private.</li><li><strong>Temporary by default.</strong> Rooms expire after 15 minutes, 1 hour, or 24 hours. Closing the server also clears access to rooms.</li><li><strong>No file previews.</strong> Downloads are saved as files. Relay does not scan for malware; only open files from people you trust.</li><li><strong>HTTPS for real transfers.</strong> Localhost is for testing on one computer. Use a trusted HTTPS host for phone-to-PC sharing.</li><li><strong>No absolute security guarantee.</strong> A compromised device, browser extension, or server-delivered app can expose files. The server can see file sizes and transfer timing.</li></ul></dialog>
-  <dialog id="end-dialog"><button class="dialog-close icon-button" data-close aria-label="Close"><svg><use href="#i-close"/></svg></button><h2>All finished here?</h2><p>Ending this transfer deletes the room and its files for everyone. Files already downloaded stay on your devices.</p><div class="dialog-actions"><button class="button button-outline" data-close>Keep sharing</button><button id="confirm-end" class="button button-danger">End & delete files</button></div></dialog>
-  <dialog id="link-dialog"><button class="dialog-close icon-button" data-close aria-label="Close"><svg><use href="#i-close"/></svg></button><h2>Your private connection.</h2><p>Copy this complete link to your other device. Anyone with it can access your transfer room.</p><label class="field-label" for="visible-link">PRIVATE TRANSFER LINK</label><textarea id="visible-link" readonly rows="4" spellcheck="false"></textarea><button id="copy-visible-link" class="button button-primary full-width">Copy link</button></dialog>
-  <noscript><div class="noscript">Relay needs JavaScript to encrypt files in your browser. Please enable it to continue.</div></noscript>
+  <dialog id="how-dialog"><button class="dialog-close icon-button" data-close aria-label="Close"><svg><use href="#i-close"/></svg></button><span class="dialog-emblem"><svg><use href="#i-arrow"/></svg></span><h2>From here to there.</h2><p>No account, pairing code, or transfer link.</p><ol class="how-steps"><li><strong>Open on both devices.</strong><span>Visit this same HTTPS website on your phone and computer. Both automatically connect to the public shared space.</span></li><li><strong>Upload on either device.</strong><span>Choose your PDFs, photos, videos, or other files. Every visitor can see and download these uploads.</span></li><li><strong>Download on the other.</strong><span>New uploads appear within a few seconds while the page is visible. Use the download button. Uploads work in both directions.</span></li></ol><div class="dialog-callout">100 MB per file, 20 files and 500 MB total. Files last up to 24 hours and may disappear sooner if the free hosting service restarts. Keep the page open until uploads finish.</div></dialog>
+  <dialog id="privacy-dialog"><button class="dialog-close icon-button" data-close aria-label="Close"><svg><use href="#i-close"/></svg></button><span class="dialog-emblem"><svg><use href="#i-shield"/></svg></span><h2>Public means everyone.</h2><p>This shared space is open to every visitor. Files and filenames are public. Do not upload confidential documents, passwords, identity documents, or anything you do not want strangers to download.</p><ul class="privacy-list"><li><strong>HTTPS protects the connection.</strong> Public files are not end-to-end encrypted. The server stores the uploaded contents temporarily.</li><li><strong>Automatic cleanup.</strong> Files expire 24 hours after upload. A server restart, deployment, or hosting sleep removes them sooner. Downloaded copies cannot be recalled.</li><li><strong>Remove your uploads.</strong> The browser that uploaded a file stores a private deletion receipt. Only that browser can remove it early. Clearing browser storage loses that receipt.</li><li><strong>Downloads stay as files.</strong> Relay does not preview or run uploads and does not scan them for malware. Only open files you trust.</li><li><strong>No absolute security guarantee.</strong> Public uploads can be abused. The app has limits and protective headers, but it has not had an independent security audit.</li></ul></dialog>
+  <noscript><div class="noscript">Relay needs JavaScript to upload files and keep the shared list up to date. Please enable it to continue.</div></noscript>
 </body>
 </html>

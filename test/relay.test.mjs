@@ -162,3 +162,88 @@ test('a multi-megabyte binary video survives streamed disk upload and download',
   const result = await decryptFile(await (await call(path, { headers: auth(room) })).arrayBuffer(), key, room.id, id);
   assert.deepEqual(Buffer.from(await result.blob.arrayBuffer()), contents);
 });
+
+const publicHeaders = (name, contents, type = 'application/octet-stream') => ({
+  'Content-Type': 'application/octet-stream',
+  'X-File-Metadata': Buffer.from(JSON.stringify({ name, size: contents.length, type })).toString('base64url'),
+});
+
+test('public uploads appear to other visitors without links or authorization and keep deletion private', async t => {
+  const { call } = await fixture(t);
+  const contents = Buffer.from('Shared from a phone to every open browser.');
+  const path = `/api/shared/files/${'1'.repeat(32)}`;
+  const uploaded = await call(path, { method: 'PUT', headers: publicHeaders('phone-notes.txt', contents, 'text/plain'), body: contents });
+  assert.equal(uploaded.status, 201);
+  const receipt = await uploaded.json();
+  assert.match(receipt.deleteToken, /^[A-Za-z0-9_-]{43}$/);
+  const listing = await (await call('/api/shared')).json();
+  assert.equal(listing.mode, 'public');
+  assert.equal(listing.files[0].name, 'phone-notes.txt');
+  assert.equal(JSON.stringify(listing).includes(receipt.deleteToken), false);
+  assert.equal(JSON.stringify(listing).includes('deleteTokenHash'), false);
+  const download = await call(path);
+  assert.equal(download.status, 200);
+  assert.match(download.headers.get('content-disposition'), /^attachment;/);
+  assert.equal(download.headers.get('content-type'), 'application/octet-stream');
+  assert.deepEqual(Buffer.from(await download.arrayBuffer()), contents);
+  assert.equal((await call(path, { method: 'DELETE' })).status, 403);
+  assert.equal((await call(path, { method: 'DELETE', headers: { 'X-Delete-Token': randomSecret() } })).status, 403);
+  assert.equal((await call('/api/shared', { method: 'DELETE' })).status, 405);
+  assert.equal((await call(path, { method: 'DELETE', headers: { 'X-Delete-Token': receipt.deleteToken } })).status, 200);
+  assert.deepEqual((await (await call('/api/shared')).json()).files, []);
+});
+
+test('public board never reveals private-room files or accepts their credentials as a deletion receipt', async t => {
+  const { call, create } = await fixture(t);
+  const room = await create();
+  const id = '2'.repeat(32);
+  const privateBody = Buffer.alloc(64);
+  assert.equal((await call(`${base(room)}/files/${id}`, { method: 'PUT', headers: { ...auth(room), 'Content-Type': 'application/octet-stream', 'X-File-Metadata': 'a'.repeat(64) }, body: privateBody })).status, 201);
+  assert.deepEqual((await (await call('/api/shared')).json()).files, []);
+  assert.equal((await call(`/api/shared/files/${id}`)).status, 404);
+  const publicBody = Buffer.from('Public file');
+  assert.equal((await call(`/api/shared/files/${id}`, { method: 'PUT', headers: publicHeaders('public.txt', publicBody), body: publicBody })).status, 201);
+  assert.equal((await call(`/api/shared/files/${id}`, { method: 'DELETE', headers: { 'X-Delete-Token': room.token } })).status, 403);
+  assert.equal((await call(`${base(room)}/files/${id}`)).status, 404);
+});
+
+test('public files expire independently 24 hours after upload and cleanup releases quota', async t => {
+  let clock = Date.now();
+  const { app, call } = await fixture(t, { now: () => clock, maxRoomBytes: 100 });
+  const contents = Buffer.alloc(50);
+  const upload = id => call(`/api/shared/files/${id.repeat(32)}`, { method: 'PUT', headers: publicHeaders('sample.bin', contents), body: contents });
+  assert.equal((await upload('3')).status, 201);
+  clock += 60 * 60 * 1000;
+  assert.equal((await upload('4')).status, 201);
+  clock += 23 * 60 * 60 * 1000 + 1;
+  assert.equal((await call(`/api/shared/files/${'3'.repeat(32)}`)).status, 404);
+  const listing = await (await call('/api/shared')).json();
+  assert.deepEqual(listing.files.map(f => f.id), ['4'.repeat(32)]);
+  await app.sweep();
+  assert.equal((await upload('5')).status, 201);
+});
+
+test('public uploads validate size and metadata, support empty files, and sanitize active filenames', async t => {
+  const { call } = await fixture(t);
+  const path = `/api/shared/files/${'6'.repeat(32)}`;
+  assert.equal((await call(path, { method: 'PUT', headers: publicHeaders('a', Buffer.alloc(0)), body: Buffer.alloc(0) })).status, 201);
+  assert.equal((await call(path)).headers.get('content-length'), '0');
+  const second = `/api/shared/files/${'7'.repeat(32)}`;
+  assert.equal((await call(second, { method: 'PUT', headers: publicHeaders('bad-size.txt', Buffer.alloc(2)), body: Buffer.alloc(1) })).status, 400);
+  assert.equal((await call(second, { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream', 'X-File-Metadata': Buffer.from('not json').toString('base64url') }, body: Buffer.alloc(1) })).status, 400);
+  const html = Buffer.from('<script>alert(1)</script>');
+  assert.equal((await call(second, { method: 'PUT', headers: publicHeaders('../résumé.html', html, 'text/html'), body: html })).status, 201);
+  const response = await call(second);
+  assert.equal(response.headers.get('content-type'), 'application/octet-stream');
+  assert.match(response.headers.get('content-disposition'), /filename\*=UTF-8/);
+  assert.equal((await (await call('/api/shared')).json()).files[1].name.includes('/'), false);
+});
+
+test('public uploads reject cross-origin writes and cap the shared board at twenty files', async t => {
+  const { call } = await fixture(t);
+  const contents = Buffer.from('test');
+  const upload = (id, extra = {}) => call(`/api/shared/files/${id.toString(16).padStart(32, '0')}`, { method: 'PUT', headers: { ...publicHeaders('sample.txt', contents), ...extra }, body: contents });
+  assert.equal((await upload(1, { Origin: 'https://untrusted.example' })).status, 403);
+  for (let id = 1; id <= 20; id++) assert.equal((await upload(id)).status, 201);
+  assert.equal((await upload(21)).status, 413);
+});

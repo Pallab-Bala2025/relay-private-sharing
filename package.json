@@ -1,9 +1,9 @@
 {
   "name": "relay-private-file-sharing",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "Account-free, browser-encrypted file transfers between your devices",
+  "description": "Public file sharing with automatic updates across phones and computers, without accounts or transfer links",
   "engines": { "node": ">=22" },
   "scripts": { "start": "node server.mjs", "test": "node --test" }
 }

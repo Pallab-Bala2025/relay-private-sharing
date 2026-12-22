@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream/promises';
-import { MAX_ENVELOPE_BYTES } from './public/crypto.js';
+import { MAX_ENVELOPE_BYTES, MAX_FILE_BYTES, safeName } from './public/crypto.js';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const idPattern = /^[a-f0-9]{32}$/;
@@ -37,6 +37,10 @@ export async function createApp(options = {}) {
   if (base.origin !== origin || (base.protocol !== 'https:' && !(base.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(base.hostname)))) throw new Error('PUBLIC_ORIGIN must be an HTTPS origin, or HTTP localhost for development.');
   const storage = await mkdtemp(join(tmpdir(), 'relay-'));
   const rooms = new Map();
+  // The public board is separate from legacy private rooms. Private files and
+  // keys are never copied into this board or exposed through its endpoints.
+  const shared = { id: randomBytes(16).toString('hex'), public: true, expiresAt: Infinity, files: new Map(), reserved: 0, deleted: false };
+  const publicFileLifetime = 24 * 60 * 60 * 1000;
   const limits = new Map();
   const now = options.now || Date.now;
   const maxRooms = options.maxRooms ?? 50;
@@ -86,6 +90,11 @@ export async function createApp(options = {}) {
   }
   async function sweep() {
     for (const room of rooms.values()) if (room.expiresAt <= now()) await destroyRoom(room);
+    for (const [id, file] of shared.files) {
+      if (!file.pending && file.expiresAt <= now()) {
+        shared.files.delete(id); release(shared, file); await rm(file.path, { force: true });
+      }
+    }
     for (const [key, item] of limits) if (item.reset <= now()) limits.delete(key);
   }
   function authorize(req, roomId) {
@@ -116,6 +125,14 @@ export async function createApp(options = {}) {
       if (!path.startsWith('/api/')) throw fail(404, 'Not found.');
       if (req.headers['sec-fetch-site'] === 'cross-site') throw fail(403, 'Cross-site requests are not allowed.');
       rateLimit(req, 'api', 360);
+      if (path === '/api/shared' && req.method === 'GET') {
+        json(res, 200, {
+          mode: 'public',
+          files: [...shared.files.values()].filter(f => !f.pending && f.expiresAt > now()).map(f => ({ id: f.id, name: f.name, size: f.bytes, type: f.type, createdAt: f.createdAt, expiresAt: f.expiresAt })),
+          maxFileBytes: MAX_FILE_BYTES, maxFiles: 20, fileLifetimeHours: 24,
+        }); return;
+      }
+      if (path === '/api/shared') throw fail(405, 'The public space cannot be closed. You can remove your own uploads.');
       if (req.method === 'POST' && path === '/api/rooms') {
         rateLimit(req, 'create', 10);
         const body = await smallJson(req);
@@ -130,26 +147,37 @@ export async function createApp(options = {}) {
         json(res, 201, { id, token, expiresAt: room.expiresAt }); return;
       }
       const parts = path.split('/').filter(Boolean);
-      if (parts[1] !== 'rooms' || !idPattern.test(parts[2] || '') || parts.length < 3) throw fail(404, 'Not found.');
-      const room = authorize(req, parts[2]);
+      const publicFile = parts.length === 4 && parts[1] === 'shared' && parts[2] === 'files' && idPattern.test(parts[3]);
+      if (!publicFile && (parts[1] !== 'rooms' || !idPattern.test(parts[2] || '') || parts.length < 3)) throw fail(404, 'Not found.');
+      const room = publicFile ? shared : authorize(req, parts[2]);
       if (parts.length === 3 && req.method === 'GET') {
         json(res, 200, { id: room.id, expiresAt: room.expiresAt, files: [...room.files.values()].filter(f => !f.pending).map(f => ({ id: f.id, bytes: f.bytes, descriptor: f.descriptor, createdAt: f.createdAt })) }); return;
       }
       if (parts.length === 3 && req.method === 'DELETE') { await destroyRoom(room); json(res, 200, { deleted: true }); return; }
-      if (parts.length !== 5 || parts[3] !== 'files' || !idPattern.test(parts[4])) throw fail(404, 'Not found.');
-      const fileId = parts[4];
+      if (!publicFile && (parts.length !== 5 || parts[3] !== 'files' || !idPattern.test(parts[4]))) throw fail(404, 'Not found.');
+      const fileId = publicFile ? parts[3] : parts[4];
       if (req.method === 'PUT') {
         rateLimit(req, 'upload', 40);
-        if (req.headers['content-type'] !== 'application/octet-stream') throw fail(415, 'Expected an encrypted file.');
+        if (req.headers['content-type'] !== 'application/octet-stream') throw fail(415, 'Expected a binary file upload.');
         const descriptor = req.headers['x-file-metadata'];
-        if (typeof descriptor !== 'string' || !/^[A-Za-z0-9_-]{40,4096}$/.test(descriptor)) throw fail(400, 'Encrypted metadata is required.');
+        if (typeof descriptor !== 'string' || !(publicFile ? /^[A-Za-z0-9_-]{4,4096}$/ : /^[A-Za-z0-9_-]{40,4096}$/).test(descriptor)) throw fail(400, 'Valid file metadata is required.');
+        let metadata;
+        if (publicFile) {
+          try { metadata = JSON.parse(Buffer.from(descriptor, 'base64url').toString('utf8')); } catch { throw fail(400, 'Invalid file metadata.'); }
+          if (!metadata || typeof metadata.name !== 'string' || !metadata.name.length || metadata.name.length > 180 || !Number.isSafeInteger(metadata.size) || metadata.size < 0 || metadata.size > MAX_FILE_BYTES || typeof metadata.type !== 'string' || metadata.type.length > 120 || /[\r\n]/.test(metadata.type)) throw fail(400, 'Invalid file metadata.');
+        }
         if (room.files.has(fileId)) throw fail(409, 'This file already exists.');
-        if (room.files.size >= 20) throw fail(413, 'A room can hold up to 20 files.');
+        if (room.files.size >= 20) throw fail(413, 'This space can hold up to 20 files.');
         const declared = req.headers['content-length'];
-        if (declared !== undefined && (!/^\d+$/.test(declared) || Number(declared) < 32 || Number(declared) > MAX_ENVELOPE_BYTES)) throw fail(413, 'File exceeds the size limit.');
-        const reserved = declared === undefined ? MAX_ENVELOPE_BYTES : Number(declared);
+        const maximum = publicFile ? MAX_FILE_BYTES : MAX_ENVELOPE_BYTES;
+        if (declared !== undefined && (!/^\d+$/.test(declared) || Number(declared) < (publicFile ? 0 : 32) || Number(declared) > maximum)) throw fail(413, 'File exceeds the size limit.');
+        if (publicFile && declared !== undefined && Number(declared) !== metadata.size) throw fail(400, 'File size does not match its metadata.');
+        const reserved = publicFile ? metadata.size : declared === undefined ? maximum : Number(declared);
         if (room.reserved + reserved > maxRoomBytes || globalReserved + reserved > maxGlobalBytes) throw fail(413, 'Transfer storage is full. Remove a file and try again.');
-        const file = { id: fileId, descriptor, path: join(storage, `${room.id}-${fileId}.blob`), pending: true, reserved, bytes: 0, createdAt: now(), released: false };
+        const deleteToken = publicFile ? randomBytes(32).toString('base64url') : undefined;
+        const file = { id: fileId, descriptor, path: join(storage, `${room.id}-${fileId}.blob`), pending: true, reserved, bytes: 0, createdAt: now(), released: false,
+          ...(publicFile ? { name: safeName(metadata.name), type: metadata.type, deleteTokenHash: digest(deleteToken) } : {}),
+        };
         room.files.set(fileId, file); room.reserved += reserved; globalReserved += reserved;
         let handle;
         try {
@@ -161,10 +189,13 @@ export async function createApp(options = {}) {
             await handle.writeFile(chunk);
           }
           await handle.close(); handle = undefined;
-          if (file.bytes < 32 || room.deleted || room.expiresAt <= now()) throw fail(400, 'Upload was incomplete or the room expired.');
+          if ((publicFile ? file.bytes !== metadata.size : file.bytes < 32) || room.deleted || room.expiresAt <= now()) throw fail(400, 'Upload was incomplete or the room expired.');
           room.reserved -= reserved - file.bytes; globalReserved -= reserved - file.bytes; file.reserved = file.bytes;
           file.pending = false;
-          json(res, 201, { id: file.id, bytes: file.bytes, createdAt: file.createdAt });
+          if (publicFile) {
+            file.createdAt = now(); file.expiresAt = now() + publicFileLifetime;
+            json(res, 201, { id: file.id, name: file.name, type: file.type, size: file.bytes, createdAt: file.createdAt, expiresAt: file.expiresAt, deleteToken });
+          } else json(res, 201, { id: file.id, bytes: file.bytes, createdAt: file.createdAt });
         } catch (error) {
           if (handle) await handle.close();
           release(room, file); room.files.delete(fileId); await rm(file.path, { force: true }); throw error;
@@ -172,13 +203,19 @@ export async function createApp(options = {}) {
         return;
       }
       const file = room.files.get(fileId);
-      if (!file || file.pending) throw fail(404, 'File is unavailable.');
+      if (!file || file.pending || (publicFile && file.expiresAt <= now())) throw fail(404, 'File is unavailable or has expired.');
       if (req.method === 'GET') {
         const info = await stat(file.path);
-        res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': info.size, 'Content-Disposition': 'attachment; filename="encrypted.relay"' });
+        const disposition = publicFile ? `attachment; filename="download"; filename*=UTF-8''${encodeURIComponent(file.name).replace(/['()*]/g, c => '%' + c.charCodeAt(0).toString(16))}` : 'attachment; filename="encrypted.relay"';
+        res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': info.size, 'Content-Disposition': disposition });
         await pipeline(createReadStream(file.path), res); return;
       }
       if (req.method === 'DELETE') {
+        if (publicFile) {
+          rateLimit(req, 'delete', 40);
+          const token = req.headers['x-delete-token'];
+          if (typeof token !== 'string' || !tokenPattern.test(token) || !timingSafeEqual(file.deleteTokenHash, digest(token))) throw fail(403, 'Only the browser that uploaded this file can remove it.');
+        }
         room.files.delete(fileId); release(room, file); await rm(file.path, { force: true }); json(res, 200, { deleted: true }); return;
       }
       throw fail(405, 'Method not allowed.');
