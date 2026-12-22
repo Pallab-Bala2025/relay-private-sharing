@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: relay-private-sharing
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: node --test
+    startCommand: node server.mjs
+    healthCheckPath: /healthz
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0

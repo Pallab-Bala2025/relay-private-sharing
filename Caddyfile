@@ -1,0 +1,10 @@
+{
+  email {$ACME_EMAIL}
+}
+
+{$RELAY_DOMAIN} {
+  request_body {
+    max_size 101MiB
+  }
+  reverse_proxy relay:3000
+}
